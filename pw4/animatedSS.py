@@ -119,17 +119,14 @@ class Planet(CelestialBody):
         self._y += self.__velY * deltaTime
         self._pTurtle.goto(self._x, self._y)
 
-        accX = 0.0
-        accY = 0.0
-
         for gc in previousBodies:
             rX = gc.getXPos() - self._x
             rY = gc.getYPos() - self._y
             
             r = math.sqrt(rX**2 + rY**2)
 
-            accX += G * gc.getMass() * self._mass * rX/r**3
-            accY += G * gc.getMass() * self._mass * rY/r**3
+            accX = G * gc.getMass() * self._mass * rX/r**3
+            accY = G * gc.getMass() * self._mass * rY/r**3
 
             self.__velX += accX * deltaTime
             self.__velY += accY * deltaTime

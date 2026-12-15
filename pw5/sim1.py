@@ -23,6 +23,7 @@ class World:
                                            self.__maxY - 1)
         self.__wScreen.addshape('pw5/Bear.gif')
         self.__wScreen.addshape('pw5/Fish.gif')
+        self.__wScreen.addshape('pw5/Plant.gif')
         self.__wTurtle.hideturtle()
         
     def draw(self):
@@ -55,7 +56,7 @@ class World:
         self.__wScreen.delay(0)
 
     def resetDelay(self):
-        self.__wScreen.delay(50)
+        self.__wScreen.delay(10)
 
     def addThing(self, aThing : LivingThing, x, y):
         aThing.setX(x)
@@ -203,6 +204,41 @@ class LivingThing:
     def liveALittle(self):
         pass
 
+class Plant(LivingThing):
+    def __init__(self):
+        super().__init__()
+        self._turtle.shape("pw5/Plant.gif")
+
+        self.__breedTick = 0
+
+    def liveALittle(self):
+        adjPlants = 0
+        for thing in self.getAdjacentList():
+            if isinstance(thing, Plant):
+                    adjPlants += 1
+
+        if self._world is None:
+            pass
+        else:
+
+            if adjPlants >= 4:   # die from overcrowding
+                self._world.delThing(self)
+            else:
+                self.__breedTick = self.__breedTick + 1
+                if self.__breedTick >= 3:  
+                    self.tryToBreed()
+
+    def tryToBreed(self):
+        if self._world is None:
+            pass
+        else:
+            offset = self.getRandomOffset()
+            if offset != (0, 0):
+                self._world.removeDelay()
+                childThing = Plant()
+                self._world.addThing(childThing, self._xPos + offset[0], self._yPos + offset[1])
+                self.__breedTick = 0     #reset breedTick
+                self._world.resetDelay()
 
 class Fish(LivingThing):
     def __init__(self):
@@ -210,6 +246,7 @@ class Fish(LivingThing):
         self._turtle.shape("pw5/Fish.gif")
 
         self.__breedTick = 0
+        self.__starveTick = 0
 
     def liveALittle(self):
         adjFish = 0  #count adjacent Fish
@@ -221,14 +258,15 @@ class Fish(LivingThing):
             pass
         else:
 
-            if adjFish >= 2:   #if 2 or more adjacent Fish, die
+            if adjFish >= 2 or self.__starveTick >= 12:   #if 2 or more adjacent Fish, die
                 self._world.delThing(self)
             else:
                 self.__breedTick = self.__breedTick + 1
-                if self.__breedTick >= 12:  #if alive 12 or more ticks, breed
+                if self.__breedTick >= 5 and self.__starveTick <= 3:  #breed if full
                     self.tryToBreed()
 
                 self.tryToMove()            #try to move
+                self.tryToEat()
 
     def tryToBreed(self):
         if self._world is None:
@@ -250,6 +288,23 @@ class Fish(LivingThing):
             if offset != (0, 0):
                 self.moveAndCollide(self._xPos + offset[0], self._yPos + offset[1])
 
+    def tryToEat(self):
+        adjFood = []     #create list of adjacent prey
+        for thing in self.getAdjacentList():
+            if isinstance(thing, Plant):
+                adjFood.append(thing)
+
+        if len(adjFood) > 0 and self._world:  #if any Fish are adjacent, pick random Fish to eat
+            randomPrey = adjFood[random.randrange(len(adjFood))]
+            preyX = randomPrey.getX()
+            preyY = randomPrey.getY()
+
+            self._world.delThing(randomPrey)
+            self.moveAndCollide(preyX, preyY)
+            self.__starveTick = 0
+        else:
+            self.__starveTick = self.__starveTick + 1
+
 class Bear(LivingThing):
     def __init__(self):
         super().__init__()
@@ -257,8 +312,11 @@ class Bear(LivingThing):
 
         self.__starveTick = 0
         self.__breedTick = 0
+        self.__energy : int = 6
 
     def tryToBreed(self):
+        if self.__energy < 6:
+            pass
         if self._world is None:
             pass
         else:
@@ -268,6 +326,7 @@ class Bear(LivingThing):
                 childThing = Bear()
                 self._world.addThing(childThing, self._xPos + offset[0], self._yPos + offset[1])
                 self.__breedTick = 0     #reset breedTick
+                self.__energy -= 3
                 self._world.resetDelay()
 
     def tryToMove(self):
@@ -276,6 +335,7 @@ class Bear(LivingThing):
         else:
             offset = self.getRandomOffset()
             if offset != (0, 0):
+                self.__energy -= 1
                 self.moveAndCollide(self._xPos + offset[0], self._yPos + offset[1])
 
     def liveALittle(self):
@@ -285,7 +345,7 @@ class Bear(LivingThing):
 
         self.tryToEat()
 
-        if self.__starveTick == 10 and self._world:  #if not eaten for 10 ticks, die
+        if (self.__starveTick == 10 or self.__energy <= 0) and self._world:  #if not eaten for 10 ticks or out of energy, die
             self._world.delThing(self)
         else:
             self.tryToMove()
@@ -304,13 +364,15 @@ class Bear(LivingThing):
             self._world.delThing(randomPrey)  #delete the Fish
             self.moveAndCollide(preyX, preyY)            #move to the Fishs location
             self.__starveTick = 0
+            self.__energy += 5
         else:
             self.__starveTick = self.__starveTick + 1
 
 def mainSimulation():
     numberOfBears = 10
     numberOfFish = 10
-    worldLifeTime = 100
+    numberOfPlants = 7
+    worldLifeTime = 10000
     worldWidth = 50
     worldHeight = 25
  
@@ -336,6 +398,15 @@ def mainSimulation():
             x = random.randrange(myWorld.getMaxX())
             y = random.randrange(myWorld.getMaxY())
         myWorld.addThing(newBear, x, y)
+
+    for i in range(numberOfPlants):
+        newPlant = Plant()
+        x = random.randrange(myWorld.getMaxX())
+        y = random.randrange(myWorld.getMaxY())
+        while not myWorld.emptyLocation(x, y):
+            x = random.randrange(myWorld.getMaxX())
+            y = random.randrange(myWorld.getMaxY())
+        myWorld.addThing(newPlant, x, y)
 
     myWorld.resetDelay()
 
